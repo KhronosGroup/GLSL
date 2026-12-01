@@ -369,4 +369,4 @@ Revision History
     ----  ----------    ------     ------------------------------------------
      1    2026-11-17    ahagan     Initial draft for review.
      2    2026-11-18    ahagan     Mark complete and remove the private Vulkan
-                                 proposal reference.
+                                   proposal reference.
