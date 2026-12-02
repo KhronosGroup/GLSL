@@ -1,0 +1,530 @@
+Name
+
+    GL_EXT_cooperative_vector
+
+Contact
+
+    Jeff Bolz, NVIDIA (jbolz 'at' nvidia.com)
+
+Contributors
+
+    Jeff Bolz, NVIDIA
+
+Status
+
+    Complete
+
+Version
+
+    Last Modified: December 2, 2026
+    Revision: 1
+
+Dependencies
+
+    This extension can be applied to OpenGL GLSL versions 4.50
+    (#version 450) and higher.
+
+    This extension interacts with GL_EXT_long_vector.
+
+    When targeting SPIR-V, this extension requires SPIR-V 1.3 or higher
+    and uses SPV_EXT_cooperative_vector.
+
+    This extension interacts with GL_EXT_buffer_reference and
+    GL_EXT_shader_explicit_arithmetic_types.
+
+    This extension interacts with GL_EXT_shader_64bit_indexing.
+
+    This extension reuses the gl_MatrixUseA and
+    gl_MatrixUseAccumulator constants introduced by
+    GL_KHR_cooperative_matrix, but does not require
+    GL_KHR_cooperative_matrix.
+
+Overview
+
+    GL_NV_cooperative_vector introduced cooperative vector types and
+    operations intended to accelerate the evaluation and training of small
+    neural networks. This extension provides the matrix-vector multiplication
+    and outer-product accumulation operations without introducing a dedicated
+    cooperative vector type.
+
+    This extension uses ordinary vector types, including the vector<T, N> types
+    from GL_EXT_long_vector when it is enabled. As a result, the usual vector
+    arithmetic, conversion, load, and store operations are available without
+    additional built-in functions.
+
+    This extension introduces an abstract cooperative-vector matrix type. A
+    matrix load produces a value of this type for a subsequent matrix-vector
+    multiply. An outer product produces a value of the same type, with a
+    different use parameter, for subsequent accumulation to memory.
+
+    The matrix-vector and outer-product operations are split so the abstract
+    values can be factored out, passed through functions and control flow, and
+    reused by multiple consumers.
+
+    Component-wise atomic accumulation can be provided by extensions that
+    allow vector operands for atomicAdd and is not duplicated here.
+
+    This extension introduces a type and built-in functions, but does not
+    specify which combinations of vector component types, matrix
+    interpretations, or dimensions are supported. These are defined by the
+    client API.
+
+    These functions may only be supported in certain shader stages, and the
+    supported stages can be queried from the client API. There are no
+    compile-time checks to disallow the functions in any shader stage.
+
+Mapping to SPIR-V
+-----------------
+
+    For informational purposes (non-normative), the following is an expected
+    way for an implementation to map GLSL constructs to SPIR-V constructs:
+
+        vector<T, N> -> as described by GL_EXT_long_vector
+
+        coopvecmatEXT -> OpTypeCooperativeVectorMatrixEXT
+        coopVecMatrixLoadEXT -> OpCooperativeVectorMatrixLoadEXT
+        coopVecMatMulEXT -> OpCooperativeVectorMatrixMulEXT
+        coopVecMatMulAddEXT -> OpCooperativeVectorMatrixMulAddEXT
+        coopVecOuterProductEXT -> OpCooperativeVectorOuterProductEXT
+        coopVecMatrixAccumulateEXT -> OpCooperativeVectorMatrixAccumulateEXT
+
+    The ComponentType, Rows, Columns, and Use template parameters of
+    coopvecmatEXT map to the corresponding operands of
+    OpTypeCooperativeVectorMatrixEXT. The matrixLayout and transpose parameters
+    of coopVecMatrixLoadEXT map to the Memory Layout and Transpose operands of
+    OpCooperativeVectorMatrixLoadEXT. The matrixLayout parameter of
+    coopVecMatrixAccumulateEXT maps to the Memory Layout operand of
+    OpCooperativeVectorMatrixAccumulateEXT. inputInterpretation maps to the
+    Input Interpretation operand of the multiply instructions, and bias maps
+    to the Bias operand of OpCooperativeVectorMatrixMulAddEXT.
+    matrixElement is used as the final index of the access-chain instruction
+    that forms the corresponding matrix or destination pointer operand.
+    matrixStride and stride map to the Matrix Stride operands of the
+    corresponding memory instructions. If such a pointer has an
+    OpTypeUntypedPointerKHR type, the stride is converted from elements to
+    bytes.
+
+    For integer types, the signedness of InputTy, BiasTy, and ResultTy maps to
+    the MatrixBSignedComponentsKHR, MatrixCSignedComponentsKHR, and
+    MatrixResultSignedComponentsKHR Cooperative Matrix Operands,
+    respectively.
+
+    Use of an overload with a uint64_t matrixElement maps that parameter to a
+    64-bit index operand of the corresponding access-chain instruction.
+
+Modifications to the OpenGL Shading Language Specification, Version 4.60
+
+    Including the following line in a shader can be used to control the
+    language features described in this extension:
+
+        #extension GL_EXT_cooperative_vector : <behavior>
+
+    where <behavior> is as specified in section 3.3.
+    New preprocessor #defines are added to the OpenGL Shading Language:
+
+        #define GL_EXT_cooperative_vector 1
+
+Modify Section 3.6, Keywords
+(add to list of keywords)
+
+    coopvecmatEXT
+
+Add a new Section 4.1.X, Cooperative Vector Matrix Types
+
+    Cooperative-vector matrices (coopvecmatEXT) are abstract matrix types
+    logically owned by a single invocation. They are parameterized by four
+    parameters: component interpretation, rows, columns, and use. The
+    parameters are specified in order between angle brackets ('<' and '>') and
+    are comma-separated.
+
+        coopvecmatEXT<ComponentType, Rows, Columns, Use>
+
+    All four parameters must be 32-bit integer constant expressions or
+    specialization constant expressions. Rows and Columns are treated as
+    unsigned and must be greater than zero. ComponentType must be one of the
+    gl_ComponentType* values.
+
+    Use must be gl_MatrixUseA or gl_MatrixUseAccumulator.
+
+        const int gl_MatrixUseA           = 0;
+        const int gl_MatrixUseAccumulator = 2;
+
+    The Use parameter distinguishes matrix-multiplication inputs from
+    accumulation inputs. coopVecMatMulEXT and coopVecMatMulAddEXT require a
+    matrix whose Use is gl_MatrixUseA, while coopVecMatrixAccumulateEXT
+    requires a matrix whose Use is gl_MatrixUseAccumulator. A value with one
+    Use must not be supplied where the other Use is required.
+
+    Cooperative-vector matrix types can be used as global variables, local
+    variables, function parameters, and function return values. They must not
+    be used in uniform, buffer, or shared memory, or in input/output storage
+    classes.
+
+    Cooperative-vector matrix types can be array element types and structure
+    member types. An array or structure containing a cooperative-vector matrix
+    type is subject to the same storage restrictions.
+
+    Values can be assigned, passed to and returned from functions, and selected
+    with the ternary conditional operator. The second and third operands of a
+    ternary selection must have identical cooperative-vector matrix types and
+    its condition must be a scalar Boolean. There are no implicit conversions
+    between cooperative-vector matrix types, and no constructors, component
+    access, arithmetic, or other type-specific operations.
+
+Add a new Section 8.X, Cooperative Vector Functions
+
+    In the signatures below, vector<T, N> denotes an ordinary vector with
+    component type T and N components. These parameters accept built-in
+    vector types and, when GL_EXT_long_vector is enabled, long vector types.
+
+    Buffer array arguments may be accessed through a buffer reference when
+    GL_EXT_buffer_reference is enabled.
+
+    The following function loads a matrix from memory into an abstract
+    cooperative-vector matrix value:
+
+        void coopVecMatrixLoadEXT(out coopvecmatEXT m,
+                                  const MatrixTy[] buf,
+                                  uint matrixElement,
+                                  uint matrixStride,
+                                  int matrixLayout,
+                                  bool transpose);
+
+    If GL_EXT_shader_64bit_indexing is enabled, an overload is also available
+    where matrixElement has type uint64_t. matrixStride remains uint.
+
+    The type of m must have Use equal to gl_MatrixUseA. Its ComponentType,
+    Rows, and Columns parameters specify the matrix interpretation, M, and K,
+    respectively. matrixLayout specifies the memory layout, and transpose
+    specifies whether the matrix is transposed after loading. matrixLayout and
+    transpose must be constant expressions or specialization constant
+    expressions. matrixLayout must be one of the
+    gl_CooperativeVectorMatrixLayout* values.
+
+    MatrixTy can be any scalar or vector type. matrixElement is an index into
+    buf, and matrixStride is measured in elements of MatrixTy. MatrixTy is
+    otherwise ignored. The matrix is loaded starting at buf[matrixElement], and
+    raw data is loaded according to ComponentType. No conversion is performed.
+
+    The matrix array must be in buffer storage, and the array that is passed
+    in can be sized or unsized. If matrixLayout is
+    gl_CooperativeVectorMatrixLayoutRowMajorEXT or
+    gl_CooperativeVectorMatrixLayoutColumnMajorEXT, then matrixStride is the
+    number of elements of MatrixTy from one row or column to the next.
+    Alignment requirements for matrixStride are defined by the client API. For
+    optimal layouts, matrixStride is ignored unless otherwise specified by the
+    client API.
+
+    The matrix is MxK if transpose is false and KxM (before transposing) if
+    transpose is true. Not all component types support transposing. It is left
+    to the client API to define which types support transposing. If
+    matrixLayout is
+    gl_CooperativeVectorMatrixLayoutRowMajorEXT or
+    gl_CooperativeVectorMatrixLayoutColumnMajorEXT, transpose must be false.
+
+    Alignment requirements for the address selected by matrixElement, the base
+    of the matrix array, and the buffer containing it are defined by the client
+    API.
+
+    The client API advertises supported combinations of ComponentType, M, K,
+    matrixLayout, and transpose.
+
+    The matrix load treats the buffer as if it were declared readonly and
+    restrict. If the load executes, no invocation may modify the memory
+    locations containing the matrix during the execution of the shader.
+
+    The following functions multiply an abstract MxK matrix by a logical
+    K-component column vector input and store the M-component result in the
+    output parameter 'result'. One function also adds an M-component 'bias'
+    vector to the product before it is stored in 'result'.
+
+        void coopVecMatMulAddEXT(out vector<ResultTy, ResultComps> result,
+                                 coopvecmatEXT matrix,
+                                 vector<InputTy, InputComps> input,
+                                 int inputInterpretation,
+                                 vector<BiasTy, ResultComps> bias);
+
+        void coopVecMatMulEXT(out vector<ResultTy, ResultComps> result,
+                              coopvecmatEXT matrix,
+                              vector<InputTy, InputComps> input,
+                              int inputInterpretation);
+
+    The order of the arithmetic operations is implementation-dependent. The
+    client API defines the internal precision of floating-point operations.
+
+    The type of matrix must have Use equal to gl_MatrixUseA. Its Rows and
+    Columns parameters specify M and K, respectively, and its ComponentType
+    parameter describes the matrix loaded by coopVecMatrixLoadEXT.
+
+    The input has a physical storage type (InputTy) and an "interpretation"
+    parameter that specifies how the values are interpreted. The interpretation
+    parameter takes a gl_ComponentType* value, and the behavior and interaction
+    between the physical type and interpretation is as specified below.
+
+    ResultTy is the actual type of the result (no reinterpretation), and must be
+    a numerical type. ResultComps must equal M.
+
+    Integer InputTy and ResultTy values are treated as signed or unsigned
+    according to their declared types.
+
+    The input vector is converted to the type indicated by inputInterpretation.
+    This conversion step allows the input type to be converted to a smaller type
+    that the shading language may not natively support. Non-"Packed" types are
+    used to request arithmetic conversions. "Packed" types are used to request
+    a bitcast conversion, e.g. if the shader wants to convert to the smaller
+    type manually before the call.
+
+    If the inputInterpretation is not a Packed enum value, then the conversion
+    is an arithmetic conversion. InputTy must be a numerical type and
+    InputComps must equal K. Integer to integer conversion saturates. Float to
+    float conversion is implementation-dependent but preserves the value as
+    accurately as reasonably possible. Float to integer conversion rounds to
+    the nearest integer and saturates to the range of the destination type.
+    The tie-breaking rule is implementation-dependent. Integer to float
+    conversion is round-to-nearest-even.
+
+    If the inputInterpretation is a Packed enum value, then the conversion is a
+    bitcast where element(s) of InputTy are bitcast to element(s) of the type
+    described by the enum. InputTy must be uint32_t.
+    The input vector must have enough components to hold K values of the packed
+    type. If the packed type is not a power of two number of bits, then the
+    extension that introduces the enum defines how bits are packed. Packed
+    types with a power of two number of bits are tightly packed with lower
+    numbered components stored in lower bits.
+
+    BiasTy must be a numerical type. Each component of bias is converted to
+    ResultTy before being added to the matrix-vector product. The conversion
+    follows the arithmetic conversion rules described above for input.
+
+    The client API advertises supported combinations of ResultTy, InputTy,
+    inputInterpretation, ComponentType, and BiasTy, as well as M and K.
+    BiasTy does not apply to coopVecMatMulEXT.
+
+    M is the output vector size and K is the logical input vector size.
+
+    gl_ComponentType* are constant integer values which can be used for the
+    ComponentType template parameter of coopvecmatEXT and for the
+    inputInterpretation function parameter. Values alias the corresponding
+    values introduced by GL_NV_cooperative_vector and match the
+    VkComponentTypeKHR enum. The interpretation parameter must have one of
+    these values.
+
+        const int gl_ComponentTypeFloat16EXT                = 0;
+        const int gl_ComponentTypeFloat32EXT                = 1;
+        const int gl_ComponentTypeFloat64EXT                = 2;
+        const int gl_ComponentTypeSignedInt8EXT             = 3;
+        const int gl_ComponentTypeSignedInt16EXT            = 4;
+        const int gl_ComponentTypeSignedInt32EXT            = 5;
+        const int gl_ComponentTypeSignedInt64EXT            = 6;
+        const int gl_ComponentTypeUnsignedInt8EXT           = 7;
+        const int gl_ComponentTypeUnsignedInt16EXT          = 8;
+        const int gl_ComponentTypeUnsignedInt32EXT          = 9;
+        const int gl_ComponentTypeUnsignedInt64EXT          = 10;
+        const int gl_ComponentTypeSignedInt8PackedEXT       = 1000491000;
+        const int gl_ComponentTypeUnsignedInt8PackedEXT     = 1000491001;
+        const int gl_ComponentTypeFloatE4M3EXT              = 1000491002;
+        const int gl_ComponentTypeFloatE5M2EXT              = 1000491003;
+
+    gl_CooperativeVectorMatrixLayout* are constant integer values which can be
+    used for the matrixLayout parameters of coopVecMatrixLoadEXT and
+    coopVecMatrixAccumulateEXT. matrixLayout must have one of these values.
+
+        const int gl_CooperativeVectorMatrixLayoutRowMajorEXT           = 0;
+        const int gl_CooperativeVectorMatrixLayoutColumnMajorEXT        = 1;
+        const int gl_CooperativeVectorMatrixLayoutInferencingOptimalEXT = 2;
+        const int gl_CooperativeVectorMatrixLayoutTrainingOptimalEXT    = 3;
+
+    If matrixLayout is gl_CooperativeVectorMatrixLayoutRowMajorEXT, then
+    contiguous ranges of K elements in memory form the row vectors of the
+    matrix that are dotted with the input vector. That is,
+    result[j] = sum_{k<K} input[k] *
+        loadComponent(matrixBase + matrixStrideInBytes*j + componentSize*k).
+
+    If matrixLayout is gl_CooperativeVectorMatrixLayoutColumnMajorEXT, then
+    contiguous ranges of M elements in memory form the column vectors of the
+    matrix. That is,
+    result[j] = sum_{k<K} input[k] *
+        loadComponent(matrixBase + matrixStrideInBytes*k + componentSize*j).
+
+    In this pseudocode, matrixBase is the byte address of buf[matrixElement],
+    matrixStrideInBytes is matrixStride multiplied by the size in bytes of
+    MatrixTy, componentSize is the size in bytes of the type selected by
+    ComponentType, and loadComponent loads a component of that type.
+
+    Optimal matrix layouts use an implementation-dependent layout that may not
+    be publicly documented. The client API offers commands to convert a matrix
+    into an optimal layout on the host or device, and to compute the
+    size of a matrix in an optimal layout. This allows applications to reserve
+    the appropriate amount of memory in buffers. All optimal layouts have the
+    property that initializing the whole region of memory to zero is equivalent
+    to initializing all elements with a bit pattern of zero. This conversion
+    command can also perform type conversions, to fill a matrix in a type
+    matching the ComponentType that will be used in the shader.
+
+    The inputInterpretation parameter must be a constant expression or
+    specialization constant expression.
+
+    Integer operations used in the multiplication are performed at the
+    precision of ResultTy and are exact, with the usual wrapping rules.
+
+    The following function computes the outer product between column vectors
+    v1 and v2, i.e. v1*transpose(v2), and stores the resulting MxN matrix in an
+    abstract cooperative-vector matrix value.
+
+        void coopVecOuterProductEXT(out coopvecmatEXT accumulator,
+                                    const vector<T, M> v1,
+                                    const vector<T, N> v2);
+
+    The type of accumulator must have Use equal to
+    gl_MatrixUseAccumulator, Rows equal to M, and Columns equal to N.
+    ComponentType selects the component type of the destination matrix in
+    memory when the accumulator is passed to coopVecMatrixAccumulateEXT.
+
+    T must be a numerical type and v1 and v2 must have the same component
+    type. The client API defines the arithmetic precision and the supported
+    combinations of T, ComponentType, and dimensions.
+
+    The following function atomically (with device scope) accumulates the
+    abstract outer product into memory:
+
+        void coopVecMatrixAccumulateEXT(coopvecmatEXT accumulator,
+                                        ArrayElemTy[] buf,
+                                        uint matrixElement,
+                                        uint stride,
+                                        int matrixLayout);
+
+    If GL_EXT_shader_64bit_indexing is enabled, an overload is also available
+    where matrixElement has type uint64_t. stride remains uint.
+
+    The type of accumulator must have Use equal to
+    gl_MatrixUseAccumulator. Its ComponentType, Rows, and Columns parameters
+    specify the component type, M, and N, respectively. matrixLayout specifies
+    the memory layout of the destination matrix. It must be a constant
+    expression or specialization constant expression and must be one of the
+    gl_CooperativeVectorMatrixLayout* values.
+
+    ArrayElemTy can be any scalar or vector type. matrixElement is an index into
+    buf, and stride is measured in elements of ArrayElemTy. ArrayElemTy is
+    otherwise ignored. Accumulation starts at buf[matrixElement]. The "buf"
+    array must be in buffer storage, and the array that is passed in can be
+    sized or unsized. coopVecMatrixAccumulateEXT is only supported for
+    combinations of component types, dimensions, and layouts defined by the
+    client API. Alignment requirements for the address selected by
+    matrixElement and for the buffer are defined by the client API.
+
+    If matrixLayout is gl_CooperativeVectorMatrixLayoutRowMajorEXT or
+    gl_CooperativeVectorMatrixLayoutColumnMajorEXT, stride is the number of
+    elements of ArrayElemTy from one row or column to the next. For optimal
+    layouts, stride is ignored unless otherwise specified by the client API.
+    Alignment requirements for stride are defined by the client API.
+
+    The accumulation is component-wise atomic with device scope and relaxed
+    memory semantics. Atomicity is guaranteed only for each component
+    independently.
+
+    Whether and how memory accessed by functions in this section is bounds
+    checked is defined by the client API. This extension does not add a
+    source-language parameter that selects bounds-checking behavior.
+
+    All functions in this section are supported in all shader stages (subject
+    to API-specific limitations) and don't require uniform control flow or
+    fully occupied subgroups.
+
+Issues
+
+    (1) Why does this extension use vector<T, N> rather than introduce an EXT
+        cooperative-vector type?
+
+    RESOLVED: GL_EXT_long_vector supplies equivalent vector types, including
+    specialization-constant component counts. Ordinary vectors also have the
+    desired arithmetic, conversion, load, and store operations.
+
+    (2) Why are the matrix load/multiply and outer-product/accumulate
+        operations split?
+
+    RESOLVED: To more closely match dx::linalg.
+
+    (3) Why does coopVecMatMulAddEXT take a bias vector rather than load it
+        from memory?
+
+    RESOLVED: The shader can load an ordinary vector before the function,
+    giving it explicit control over the address, memory semantics, bounds
+    checking, and the bias's source type. The type of the vector supplies the
+    bias type without a separate interpretation parameter, and the client API
+    advertises which bias and result type combinations are supported.
+
+    (4) What are the units of the matrixElement and stride parameters?
+
+    RESOLVED: matrixElement is an array index, and each stride is measured in
+    elements of the associated array element type, consistent with the
+    cooperative matrix load and store functions. When mapping a function to a
+    SPIR-V instruction whose pointer operand has an
+    OpTypeUntypedPointerKHR type, the stride is converted to bytes. This
+    differs from GL_NV_cooperative_vector, whose matrix and bias offsets and
+    matrix strides are measured in bytes.
+
+    (5) May T differ from ComponentType for coopVecOuterProductEXT?
+
+    RESOLVED: Yes. As in GL_NV_cooperative_vector, v1 and v2 must have the
+    same component type, but ComponentType is selected independently. The
+    client API defines the supported combinations.
+
+    (6) Can the training function support only TrainingOptimal layout? If so,
+        can the matrixLayout and stride function parameters be removed?
+
+    RESOLVED: There is no restriction on layout at the language or SPIR-V
+    level. The current client API may support only TrainingOptimal layout and
+    ignore stride, but future client APIs may relax this.
+
+    (7) Why is there no equivalent of DX InterpretedVector?
+
+    RESOLVED: The input vector together with inputInterpretation carries the
+    same interpretation information without introducing a wrapper type.
+    Implementations with native FP8 scalar types can use ordinary FP8 vectors.
+    Packed signed and unsigned 8-bit integer inputs use uint32_t vectors and
+    the corresponding Packed interpretation enums. This retains the
+    GL_NV_cooperative_vector convention rather than adopting the more general
+    DX carrier-vector convention.
+
+Example
+
+    restrict buffer MatrixBuffer {
+        uint matrixData[];
+    } matrixBuf;
+
+    buffer BiasBuffer {
+        vector<float16_t, 32> bias[];
+    } biasBuf;
+
+    buffer TrainingBuffer {
+        float trainingData[];
+    } trainingBuf;
+
+    const uint inputDim = 6;
+    const uint hiddenDim = 32;
+
+    vector<float16_t, inputDim> inputVec = vector<float16_t, inputDim>(float16_t(0));
+
+    coopvecmatEXT<gl_ComponentTypeFloat16EXT, hiddenDim, inputDim,
+                  gl_MatrixUseA> matrix;
+    coopVecMatrixLoadEXT(matrix, matrixBuf.matrixData, matrixElement, 0u,
+                        gl_CooperativeVectorMatrixLayoutInferencingOptimalEXT, false);
+
+    vector<float16_t, hiddenDim> biasVec = biasBuf.bias[biasElement];
+    vector<float16_t, hiddenDim> hiddenVec;
+    coopVecMatMulAddEXT(hiddenVec, matrix, inputVec, gl_ComponentTypeFloat16EXT,
+                       biasVec);
+
+    hiddenVec = max(vector<float16_t, hiddenDim>(0), hiddenVec);
+
+    coopvecmatEXT<gl_ComponentTypeFloat32EXT, hiddenDim, inputDim,
+                  gl_MatrixUseAccumulator> outerProduct;
+    coopVecOuterProductEXT(outerProduct, hiddenVec, inputVec);
+    coopVecMatrixAccumulateEXT(outerProduct, trainingBuf.trainingData,
+                               trainingElement, 0u,
+                               gl_CooperativeVectorMatrixLayoutTrainingOptimalEXT);
+
+Revision History
+
+    Revision 1, 2026/07/27
+    - Initial revision.
