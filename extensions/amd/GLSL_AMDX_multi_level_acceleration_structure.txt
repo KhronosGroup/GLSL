@@ -1,0 +1,372 @@
+Name
+
+    AMDX_multi_level_acceleration_structure
+
+Name Strings
+
+    GL_AMDX_multi_level_acceleration_structure
+
+Contact
+
+    Aaron Hagan, AMD
+
+Contributors
+
+    Aaron Hagan, AMD
+
+Status
+
+    Complete
+
+Version
+
+    Last Modified Date: 2026-11-18
+    Revision: 2
+
+Dependencies
+
+    This extension applies to OpenGL Shading Language version 4.60
+    (#version 460) and higher.
+
+    This extension is written against revision 5 of the OpenGL Shading
+    Language Specification, version 4.60, dated September 4, 2017.
+
+    This extension interacts with GL_KHR_vulkan_glsl.
+
+    This extension requires support for GL_EXT_ray_tracing or
+    GL_EXT_ray_query.
+
+    When targeting SPIR-V, this extension requires SPIR-V 1.4 or later and
+    SPV_AMDX_multi_level_acceleration_structure.
+
+Overview
+
+    This extension adds access to the properties of individual instances in
+    the chain of acceleration structure instances traversed to reach an
+    intersection. It supports VK_AMDX_multi_level_acceleration_structure,
+    which permits mid-level acceleration structures between a top-level
+    acceleration structure and a bottom-level acceleration structure.
+
+    The extension adds a built-in variable reporting the number of instance
+    levels for the current ray-tracing hit, and functions that retrieve an
+    instance's custom index, instance index, and transforms at a specified
+    level. Corresponding functions are provided for ray queries.
+
+    The existing instance ID and custom-index accessors select the final
+    instance in the chain. The existing object-to-world and world-to-object
+    accessors describe the combined transform of the whole chain. The new
+    functions provide access to each instance separately.
+
+Modifications to the OpenGL Shading Language Specification, Version 4.60
+
+    The following extension directive controls the language features
+    described in this extension:
+
+        #extension GL_AMDX_multi_level_acceleration_structure : <behavior>
+
+    where <behavior> is specified in section 3.3, "Preprocessor".
+
+    Implementations supporting this extension define:
+
+        #define GL_AMDX_multi_level_acceleration_structure 1
+
+    Use of the ray-tracing built-in variable and functions also requires
+    GL_EXT_ray_tracing to be enabled. Use of the ray-query functions also
+    requires GL_EXT_ray_query to be enabled.
+
+Acceleration Structure Levels
+
+    Add the following definitions to the ray-tracing and ray-query sections
+    introduced by GL_EXT_ray_tracing and GL_EXT_ray_query.
+
+    Each instance in the chain of acceleration structure instances traversed
+    to reach an intersection is identified by a level.
+
+    The instance contained in the top-level acceleration structure is at
+    level 0. If the instance at level n references a mid-level acceleration
+    structure, the instance traversed within that acceleration structure is
+    at level n + 1.
+
+    The instance that references the bottom-level acceleration structure
+    containing the intersected geometry is the final instance. It is the
+    instance at the highest level in the chain.
+
+    The number of levels traversed to reach the intersection is the number
+    of instances in this chain. The final instance is at that count minus
+    one. A hit reached through a top-level instance that directly references
+    a bottom-level acceleration structure has a count of 1 and a final
+    instance at level 0.
+
+    For example, for a chain consisting of a top-level acceleration
+    structure, one mid-level acceleration structure, and a bottom-level
+    acceleration structure, the count is 2. The top-level instance is at
+    level 0, and the final instance within the mid-level acceleration
+    structure is at level 1.
+
+    A <level> argument may be a constant or a non-constant expression.
+    Behavior is undefined if <level> is greater than or equal to the number
+    of levels for the intersection being queried.
+
+Additions to Chapter 7 (Built-in Variables)
+
+    Modify section 7.1, "Built-in Language Variables".
+
+    In the intersection, any-hit, and closest-hit shading languages, add:
+
+        in uint gl_HitInstanceLevelAMDX;
+
+    gl_HitInstanceLevelAMDX contains the number of acceleration structure
+    levels traversed to reach the current intersection. The final instance
+    is at level gl_HitInstanceLevelAMDX - 1u.
+
+    This built-in variable is read-only and is available only in the
+    intersection, any-hit, and closest-hit shading languages.
+
+Additions to Chapter 8 (Built-in Functions)
+
+    Add the following functions to the ray-tracing functions introduced by
+    GL_EXT_ray_tracing:
+
+        int getInstanceCustomIndexAtLevelAMDX(uint level);
+        int getInstanceIdAtLevelAMDX(uint level);
+        mat4x3 getObjectToWorldAtLevelAMDX(uint level);
+        mat4x3 getWorldToObjectAtLevelAMDX(uint level);
+
+    These functions query the current intersection and are available only
+    in the intersection, any-hit, and closest-hit shading languages.
+
+    getInstanceCustomIndexAtLevelAMDX returns the application-specified
+    instance custom index of the instance at <level>. The value is taken
+    from the lower 24 bits of that instance's custom index; the upper 8 bits
+    of the result are zero.
+
+    getInstanceIdAtLevelAMDX returns the index of the instance at <level>
+    within the acceleration structure that contains that instance. It does
+    not return the application-specified custom index.
+
+    getObjectToWorldAtLevelAMDX returns the affine transform defined by the
+    instance at <level>. The matrix has four columns of three 32-bit
+    floating-point components. It transforms coordinates from the
+    acceleration structure referenced by that instance into the coordinate
+    system of the acceleration structure containing the instance. At level
+    0, the destination is world space.
+
+    getWorldToObjectAtLevelAMDX returns the inverse of the transform returned
+    by getObjectToWorldAtLevelAMDX for the same <level>.
+
+    Each per-level transform contains the transform of that instance alone.
+    It does not include the transforms of any other instances in the chain.
+    gl_ObjectToWorldEXT and gl_WorldToObjectEXT provide the combined
+    transforms between bottom-level object coordinates and world space.
+
+    Behavior is undefined if <level> is greater than or equal to
+    gl_HitInstanceLevelAMDX.
+
+    Modify section 8.19, "Ray Query Functions", introduced by
+    GL_EXT_ray_query. Add the following functions:
+
+        uint rayQueryGetIntersectionInstanceLevelAMDX(rayQueryEXT q,
+                                                     bool committed);
+        int rayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX(
+            rayQueryEXT q, bool committed, uint level);
+        int rayQueryGetIntersectionInstanceIdAtLevelAMDX(
+            rayQueryEXT q, bool committed, uint level);
+        mat4x3 rayQueryGetIntersectionObjectToWorldAtLevelAMDX(
+            rayQueryEXT q, bool committed, uint level);
+        mat4x3 rayQueryGetIntersectionWorldToObjectAtLevelAMDX(
+            rayQueryEXT q, bool committed, uint level);
+
+    These functions query the intersection of the ray-query object <q>.
+    The ray-query object is accessed in the same manner as by the functions
+    introduced by GL_EXT_ray_query.
+
+    If <committed> is false, the functions query the candidate intersection.
+    If <committed> is true, they query the currently committed intersection.
+    The <committed> argument must be a compile-time constant expression.
+
+    If <committed> is false, behavior is undefined unless
+    rayQueryProceedEXT has been executed on <q> and its most recent
+    execution returned true.
+
+    If <committed> is true, behavior is undefined if there is no currently
+    committed intersection in <q>, as reported by
+    rayQueryGetIntersectionTypeEXT(q, true).
+
+    rayQueryGetIntersectionInstanceLevelAMDX returns the number of
+    acceleration structure levels traversed to reach the selected
+    intersection. The final instance is at that count minus one.
+
+    rayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX returns the
+    application-specified instance custom index of the instance at <level>
+    for the selected intersection. The value is taken from the lower
+    24 bits of that instance's custom index; the upper 8 bits of the result
+    are zero.
+
+    rayQueryGetIntersectionInstanceIdAtLevelAMDX returns the index of the
+    instance at <level> within the acceleration structure containing that
+    instance, for the selected intersection.
+
+    rayQueryGetIntersectionObjectToWorldAtLevelAMDX returns the affine
+    transform defined by the instance at <level> for the selected
+    intersection. Its type and coordinate-system interpretation are the
+    same as those of getObjectToWorldAtLevelAMDX.
+
+    rayQueryGetIntersectionWorldToObjectAtLevelAMDX returns the inverse of
+    that instance transform for the selected intersection.
+
+    Each per-level transform contains the transform of that instance alone.
+    rayQueryGetIntersectionObjectToWorldEXT and
+    rayQueryGetIntersectionWorldToObjectEXT provide the combined transforms
+    between bottom-level object coordinates and world space.
+
+    For the four functions taking a <level> argument, behavior is undefined
+    if <level> is greater than or equal to the value returned by
+    rayQueryGetIntersectionInstanceLevelAMDX(q, committed).
+
+Interactions with GL_EXT_ray_tracing
+
+    If GL_EXT_ray_tracing is not supported, gl_HitInstanceLevelAMDX and the
+    four per-level ray-tracing functions are not added.
+
+    When an intersection is reached through more than one instance, the
+    following existing built-ins are interpreted as follows:
+
+      - gl_InstanceCustomIndexEXT contains the custom index of the final
+        instance.
+      - gl_InstanceID contains the index of the final instance within the
+        acceleration structure containing it.
+      - gl_ObjectToWorldEXT contains the combined transform from bottom-level
+        object coordinates to world space.
+      - gl_WorldToObjectEXT contains the inverse of that combined transform.
+      - gl_ObjectToWorld3x4EXT and gl_WorldToObject3x4EXT are the transposes of
+        the corresponding mat4x3 built-ins.
+      - gl_ObjectRayOriginEXT and gl_ObjectRayDirectionEXT are expressed in
+        the local coordinate system of the bottom-level acceleration
+        structure containing the intersected geometry.
+
+    The definitions of the final instance and the combined transforms also
+    apply when the shader uses only the existing built-ins to query a
+    multi-level intersection.
+
+Interactions with GL_EXT_ray_query
+
+    If GL_EXT_ray_query is not supported, the five per-level ray-query
+    functions are not added.
+
+    For a multi-level intersection, the existing
+    rayQueryGetIntersectionInstanceCustomIndexEXT and
+    rayQueryGetIntersectionInstanceIdEXT functions return properties of the
+    final instance. The existing
+    rayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetEXT function
+    returns the shader binding table record offset of the final instance.
+
+    The existing rayQueryGetIntersectionObjectToWorldEXT and
+    rayQueryGetIntersectionWorldToObjectEXT functions return the combined
+    transforms between bottom-level object coordinates and world space.
+    rayQueryGetIntersectionObjectRayOriginEXT and
+    rayQueryGetIntersectionObjectRayDirectionEXT return values in the local
+    coordinate system of the bottom-level acceleration structure containing
+    the intersected geometry.
+
+    These interpretations also apply when the shader uses only the existing
+    ray-query functions to query a multi-level intersection.
+
+Mapping to SPIR-V
+
+    The following mappings are informational (non-normative).
+
+    Use of gl_HitInstanceLevelAMDX or a per-level ray-tracing function maps to
+    the RayTracingMultiLevelAccelerationStructureAMDX capability. Use of a
+    per-level ray-query function maps to the
+    RayQueryMultiLevelAccelerationStructureAMDX capability. Each capability
+    requires OpExtension "SPV_AMDX_multi_level_acceleration_structure".
+
+    The mappings are:
+
+      gl_HitInstanceLevelAMDX
+          -> Input OpVariable decorated with BuiltIn HitInstanceLevelAMDX
+      getInstanceCustomIndexAtLevelAMDX
+          -> OpGetInstanceCustomIndexAtLevelAMDX
+      getInstanceIdAtLevelAMDX
+          -> OpGetInstanceIdAtLevelAMDX
+      getObjectToWorldAtLevelAMDX
+          -> OpGetObjectToWorldAtLevelAMDX
+      getWorldToObjectAtLevelAMDX
+          -> OpGetWorldToObjectAtLevelAMDX
+      rayQueryGetIntersectionInstanceLevelAMDX
+          -> OpRayQueryGetIntersectionInstanceLevelAMDX
+      rayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX
+          -> OpRayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX
+      rayQueryGetIntersectionInstanceIdAtLevelAMDX
+          -> OpRayQueryGetIntersectionInstanceIdAtLevelAMDX
+      rayQueryGetIntersectionObjectToWorldAtLevelAMDX
+          -> OpRayQueryGetIntersectionObjectToWorldAtLevelAMDX
+      rayQueryGetIntersectionWorldToObjectAtLevelAMDX
+          -> OpRayQueryGetIntersectionWorldToObjectAtLevelAMDX
+
+    GLSL int results map to signed 32-bit integer scalar types. GLSL uint
+    results and <level> arguments map to unsigned 32-bit integer scalar
+    types. mat4x3 results map to a matrix with four columns of three
+    32-bit floating-point components.
+
+    A ray-query argument maps to a pointer to the corresponding
+    OpTypeRayQueryKHR object. The <committed> argument maps to a constant
+    Intersection operand: RayQueryCandidateIntersectionKHR when false, or
+    RayQueryCommittedIntersectionKHR when true.
+
+Issues
+
+    1) Should the instance custom-index and instance-index functions return
+       int or uint?
+
+       PROPOSED: int, matching gl_InstanceCustomIndexEXT, gl_InstanceID, and
+       the corresponding GL_EXT_ray_query functions. The SPIR-V extension
+       permits either signed or unsigned 32-bit integer results. Existing
+       CTS declarations using GL_EXT_spirv_intrinsics return uint; those
+       declarations do not define the native GLSL API.
+
+    2) Should a ray-query intersection be selected by bool or uint?
+
+       PROPOSED: a compile-time constant bool committed, matching the
+       existing GL_EXT_ray_query functions. It maps to the constant integer
+       Intersection operand required by the SPIR-V extension.
+
+    3) Does "InstanceLevel" report the final instance's level or a count?
+
+       RESOLVED: a count, as specified by HitInstanceLevelAMDX and
+       OpRayQueryGetIntersectionInstanceLevelAMDX in the SPIR-V extension.
+       The final instance is at count - 1; a top-level-only hit has count 1.
+
+    4) Are separate mat3x4 per-level accessors needed?
+
+       PROPOSED: provide mat4x3 accessors matching the SPIR-V matrix type.
+       A shader can use transpose() when it needs a mat3x4 value.
+
+    5) Should this draft add per-level hitObjectEXT or hitObjectNV functions?
+
+       PROPOSED: no. The SPIR-V extension defines per-level operations on
+       the current ray-tracing intersection and on ray-query objects; it
+       does not define corresponding operations with an explicit hit-object
+       operand.
+
+References
+
+    SPIR-V SPV_AMDX_multi_level_acceleration_structure:
+        https://github.com/KhronosGroup/SPIRV-Registry/blob/main/extensions/AMDX/SPV_AMDX_multi_level_acceleration_structure.asciidoc
+
+    GLSL GL_EXT_ray_tracing:
+        https://github.com/KhronosGroup/GLSL/blob/main/extensions/ext/GLSL_EXT_ray_tracing.txt
+
+    GLSL GL_EXT_ray_query:
+        https://github.com/KhronosGroup/GLSL/blob/main/extensions/ext/GLSL_EXT_ray_query.txt
+
+    GLSL GL_EXT_ray_tracing_position_fetch (document structure reference):
+        https://github.com/KhronosGroup/GLSL/blob/main/extensions/ext/GLSL_EXT_ray_tracing_position_fetch.txt
+
+Revision History
+
+    Rev.  Date          Author     Changes
+    ----  ----------    ------     ------------------------------------------
+     1    2026-11-17    ahagan     Initial draft for review.
+     2    2026-11-18    ahagan     Mark complete and remove the private Vulkan
+                                   proposal reference.
