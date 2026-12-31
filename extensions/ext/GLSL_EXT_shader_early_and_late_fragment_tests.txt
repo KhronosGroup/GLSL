@@ -1,0 +1,167 @@
+Name
+
+    GLSL_EXT_shader_early_and_late_fragment_tests
+
+Name Strings
+
+    GL_EXT_shader_early_and_late_fragment_tests
+
+Contact
+
+    Pranjal Dubey, NVIDIA (prdubey 'at' nvidia.com)
+
+Contributors
+
+    Pranjal Dubey, NVIDIA
+    Piers Daniell, NVIDIA
+
+Status
+
+    Complete.
+
+Version
+
+    Last Modified Date:         August 5, 2026
+    Revision:                   1
+
+Dependencies
+
+    This extension is written against the OpenGL Shading Language
+    Specification, Version 4.60.
+
+    This extension can be applied to OpenGL GLSL versions 4.20
+    (#version 420) and higher.
+    
+    This extension can be applied to OpenGL ES ESSL versions 3.10
+    (#version 310) and higher.
+
+    Interacts with GL_KHR_vulkan_glsl.
+
+Overview
+
+    A fragment shader that writes to storage resources (images, buffers, or
+    atomic counters) normally forces the per-fragment tests (such as the depth
+    and stencil tests) to be performed after fragment shader execution, so that
+    those writes are always performed. This prevents an implementation from
+    discarding occluded fragments before they are shaded.
+
+    The existing early_fragment_tests layout qualifier requests that the tests
+    be performed before fragment shader execution, but it is not permitted for
+    a fragment shader that writes to storage resources.
+
+    This extension adds the early_and_late_fragment_tests_ext fragment shader
+    input layout qualifier. It allows the per-fragment tests to be performed
+    both before and after fragment shader execution, and, unlike
+    early_fragment_tests, it is permitted for fragment shaders that write to
+    storage resources. When it is declared, occluded fragments may be discarded
+    before fragment shader execution; any writes to storage resources that such
+    discarded fragments would have performed are not guaranteed to occur.
+
+    Applications use this qualifier for effects where the writes of an occluded
+    fragment do not need to be performed (for example, best-effort overdraw
+    counters), trading exact side-effect ordering for the ability to cull
+    occluded fragments early.
+
+New Procedures and Functions
+
+    None.
+
+New Tokens
+
+    None.
+
+Modifications to GL_KHR_vulkan_glsl
+
+    Add to the "Mapping to SPIR-V" section
+
+    Mapping of the early_and_late_fragment_tests_ext layout qualifier:
+
+      early_and_late_fragment_tests_ext -> EarlyAndLateFragmentTestsEXT
+                                            execution mode
+
+    (from the SPV_EXT_shader_early_and_late_fragment_tests extension)
+
+Additions to the OpenGL Shading Language 4.60 Specification
+
+    Including the following line in a shader can be used to control the
+    language features described in this extension:
+
+      #extension GL_EXT_shader_early_and_late_fragment_tests : <behavior>
+
+    where <behavior> is as specified in section 3.3.
+
+    New preprocessor #defines are added to the OpenGL Shading Language:
+
+      #define GL_EXT_shader_early_and_late_fragment_tests       1
+
+
+    Modify Section 4.4.1, Input Layout Qualifiers (p. 77-78)
+
+    (add early_and_late_fragment_tests_ext to the fragment shader input
+    layout-qualifier-id list, following early_fragment_tests, p. 77)
+
+      layout-qualifier-id :
+          early_fragment_tests
+          early_and_late_fragment_tests_ext
+
+    (add the following after the description of early_fragment_tests, p. 78)
+
+      "early_and_late_fragment_tests_ext
+      to request that the per-fragment tests be allowed to be performed before
+      fragment shader execution, in addition to after it, as described in the
+      "Fragment Operations" chapter of the Vulkan API Specification. Unlike
+      early_fragment_tests, this qualifier is permitted for a fragment shader
+      that writes to storage resources; any writes to storage resources
+      performed by fragments that are discarded by tests performed before
+      fragment shader execution are not guaranteed to occur.
+
+      For example,
+          layout(early_and_late_fragment_tests_ext) in;
+
+      The enabling behavior is the same as for early_fragment_tests (if this is
+      not declared, per-fragment tests are performed after fragment shader
+      execution; only one compilation unit need declare it to enable it).
+
+      If early_and_late_fragment_tests_ext is declared and any compilation unit
+      statically assigns to gl_FragDepth, one of the depth_greater, depth_less,
+      or depth_unchanged layout qualifiers must also be declared on
+      gl_FragDepth; otherwise a compile-time or link-time error results. The
+      depth_any qualifier does not satisfy this requirement, as it places no
+      constraint on the value written. The constraint is what allows the tests
+      performed before fragment shader execution to be applied at all."
+
+Sample Code
+
+    #version 450
+    #extension GL_EXT_shader_early_and_late_fragment_tests : require
+
+    layout(early_and_late_fragment_tests_ext) in;
+
+    layout(set = 0, binding = 0, r32ui) uniform uimage2D overdrawCounter;
+    layout(location = 0) out vec4 outColor;
+
+    void main() {
+        imageAtomicAdd(overdrawCounter, ivec2(gl_FragCoord.xy), 1u);
+        outColor = vec4(1.0, 0.5, 0.25, 1.0);
+    }
+
+Issues
+
+    (1) How does this relate to early_fragment_tests?
+
+    early_fragment_tests requires early tests and is not permitted for fragment
+    shaders that write to storage resources. early_and_late_fragment_tests_ext
+    allows (but does not require) early tests and is permitted for such shaders;
+    the trade-off is that writes from fragments discarded by early tests are not
+    guaranteed to be performed.
+
+    (2) What happens on implementations that do not support this?
+
+    The extension is only advertised by implementations that support it. The
+    corresponding SPIR-V execution mode is an optimization hint that an
+    implementation may treat as ordinary late fragment testing.
+
+Revision History
+
+    Revision 1
+      - Initial revision.
